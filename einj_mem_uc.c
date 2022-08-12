@@ -24,6 +24,10 @@
 #include <sys/syscall.h>
 #include <linux/futex.h>
 
+#ifndef MAP_HUGETLB
+#define MAP_HUGETLB 0x40000
+#endif
+
 extern long long vtop(long long);
 extern void proc_cpuinfo(int *nsockets, int *ncpus, char *model, int *modelnum, int **apicmap);
 extern void proc_interrupts(long *nmce, long *ncmci);
@@ -317,6 +321,41 @@ static void *thp_data_alloc(void)
 	for (i = 0; i < MB(128); i++)
 		p[i] = random();
 	return p + MB(64);
+}
+
+int get_huge_pagesize(void)
+{
+	FILE *fp;
+	char *line = NULL;
+	size_t linelen = 0;
+	int hpagesize = 0;
+	if ((fp = fopen("/proc/meminfo", "r")) == NULL) {
+		fprintf(stderr, "open /proc/meminfo");
+		exit(1);
+	}
+	while (getline(&line, &linelen, fp) > 0) {
+		if (sscanf(line, "Hugepagesize: %d kB", &hpagesize) >= 1)
+			break;
+	}
+	free(line);
+	fclose(fp);
+	return hpagesize * 1024;
+}
+
+static void *hugetlb_alloc(void)
+{
+	int	HPS = get_huge_pagesize();
+	char	*p = mmap(NULL, HPS, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANON|MAP_HUGETLB, -1, 0);
+	int	i;
+
+	if (p == NULL) {
+		fprintf(stderr, "%s: cannot allocate memory\n", progname);
+		exit(1);
+	}
+	srandom(getpid() * time(NULL));
+	for (i = 0; i < HPS; i++)
+		p[i] = random();
+	return p + HPS / 4;
 }
 
 static void *data_alloc(void)
@@ -647,6 +686,10 @@ struct test {
 	{
 		"THP", "Try to inject in transparent huge page, generates SRAR machine check",
 		thp_data_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+	},
+	{
+		"hugetlb", "Try to inject in hugetlb page, generates SRAR machine check",
+		hugetlb_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"store", "Write to target address. Should generate a UCNA/CMCI",
