@@ -48,6 +48,19 @@ static int *apicmap;
 #define EINJ_FLAGS "/sys/kernel/debug/apei/einj/flags"
 #define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
 #define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
+#define EINJ_VENDOR "/sys/kernel/debug/apei/einj/vendor"
+
+/*
+ * Vendor extensions for platform specific operations
+ */
+struct vendor_error_type_extension {
+	int32_t	length;
+	int32_t	pcie_sbdf;
+	int16_t	vendor_id;
+	int16_t	device_id;
+	int8_t	rev_id;
+	int8_t	reserved[3];
+};
 
 static int check_errortype_available(char *file, unsigned long long val)
 {
@@ -193,9 +206,34 @@ static void check_configuration(void)
 	}
 }
 #elif __aarch64__
+
+static int is_advanced_ras(void)
+{
+	FILE	*fp = fopen(EINJ_VENDOR, "r");
+	struct	vendor_error_type_extension v;
+	int8_t	domain, bus, dev, func;
+	int ret;
+
+	ret = fscanf(fp, "%x:%x:%x.%x vendor_id=%x device_id=%x rev_id=%x\n",
+		&domain, &bus, &dev, &func,
+		 &v.vendor_id, &v.device_id, &v.rev_id);
+
+	if (ret != 7)
+		exit(1);
+
+	switch (v.vendor_id) {
+	case 0x1ded:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
 static void check_configuration(void)
 {
 	if (!is_privileged() || !is_einj_support())
+		exit(1);
+	if (!is_advanced_ras())
 		exit(1);
 }
 #endif
