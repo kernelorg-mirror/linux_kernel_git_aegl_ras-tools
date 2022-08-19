@@ -613,8 +613,8 @@ int main(int argc, char **argv)
 		break;
 	}
 
-
-	check_configuration();
+	if (Sflag == 0)
+		check_configuration();
 
 	if (optind < argc)
 		t = lookup_test(argv[optind]);
