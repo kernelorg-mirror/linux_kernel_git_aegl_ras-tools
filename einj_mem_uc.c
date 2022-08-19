@@ -362,10 +362,17 @@ int trigger_split(char *addr)
 	return a[0];
 }
 
+/*
+ * parameters to the write tests.
+ */
+int write_offset = 0;	/* where to hit after the poison addr */
+
 int trigger_write(char *addr)
 {
 	PRINT_TRIGGERING;
-	addr[0] = 'a';
+	char *target = addr + write_offset;
+
+	target[0] = 'a';
 	return 0;
 }
 
@@ -643,7 +650,7 @@ int main(int argc, char **argv)
 	progname = argv[0];
 	pagesize = getpagesize();
 
-	while ((c = getopt(argc, argv, "ac:d:fhim:S")) != -1) switch (c) {
+	while ((c = getopt(argc, argv, "ac:d:fhim:z:S")) != -1) switch (c) {
 	case 'a':
 		all_flag = 1;
 		break;
@@ -661,6 +668,9 @@ int main(int argc, char **argv)
 		break;
 	case 'm':
 		parse_memcpy(optarg);
+		break;
+	case 'z':
+		write_offset = strtod(optarg, NULL);
 		break;
 	case 'S':
 		Sflag = 1;
