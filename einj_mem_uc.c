@@ -145,7 +145,15 @@ static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_DOIT, 1);
 }
 #elif __aarch64__
-static void inject_llc(unsigned long long addr, void *vaddr, int notrigger) {}
+static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
+{
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x01);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
 #endif
 
 static int is_privileged(void)
@@ -529,7 +537,10 @@ int trigger_llc(char *addr)
 	asm volatile("clflush %0" : "+m" (*addr));
 }
 #elif __aarch64__
-int trigger_llc(char *addr) {}
+int trigger_llc(char *addr)
+{
+	asm volatile("dc civac, %0" : : "r" (addr) : "memory");
+}
 #endif
 
 int trigger_instr(char *addr)
