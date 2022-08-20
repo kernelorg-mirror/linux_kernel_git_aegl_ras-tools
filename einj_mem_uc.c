@@ -197,6 +197,88 @@ static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_NOTRIGGER, notrigger);
 	wfile(EINJ_DOIT, 1);
 }
+
+
+static void inject_cmn_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x800);
+	wfile(EINJ_MASK, 0x01);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_gic_ce(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x200);
+	wfile(EINJ_MASK, 0x02);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_gic_non_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x02);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tcu_ce(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x200);
+	wfile(EINJ_MASK, 0x03);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tcu_non_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x03);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tcu_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x800);
+	wfile(EINJ_MASK, 0x03);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tbu_ce(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x200);
+	wfile(EINJ_MASK, 0x04);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tbu_non_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x04);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tbu_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x800);
+	wfile(EINJ_MASK, 0x04);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
 #endif
 
 static int is_privileged(void)
@@ -696,6 +778,46 @@ struct test {
 		data_alloc, inject_uc, 1, trigger_write, F_CMCI,
 	},
 #ifdef __aarch64__
+	{
+		"cmn_non_fatal", "CMN SLC Data RAM DE. Should generate a UCNA/CMCI",
+		data_alloc, inject_llc, 1, trigger_single, F_CMCI,
+	},
+	{
+		"cmn_fatal", "CMN SLC Data RAM UE. Should fatal",
+		data_alloc, inject_cmn_fatal, 1, trigger_single, F_FATAL,
+	},
+	{
+		"gic_ce", "GIC corrected error. Should generate a CMCI",
+		data_alloc, inject_gic_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"gic_non_fatal", "GIC deferred error",
+		data_alloc, inject_gic_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tcu_ce", "SMMU TCU corrected error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tcu_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tcu_non_fatal", "SMMU TCU deferred error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tcu_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tcu_fatal", "SMMU TCU uncorrected error. Should fatal",
+		data_alloc, inject_smmu_tcu_fatal, 1, trigger_single, F_FATAL,
+	},
+	{
+		"smmu_tbu_ce", "SMMU TBU corrected error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tbu_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tbu_non_fatal", "SMMU TBU deferred error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tbu_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tbu_fatal", "SMMU TBU uncorrected error. Should fatal",
+		data_alloc, inject_smmu_tbu_fatal, 1, trigger_single, F_FATAL,
+	},
 	{
 		"strbyte", "Write to target address. Should generate a UCNA/CMCI",
 		data_alloc, inject_uc, 1, trigger_write_byte, F_CMCI,
