@@ -129,6 +129,45 @@ static void inject_uc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_DOIT, 1);
 }
 
+static void inject_core_ce(unsigned long long addr, void *vaddr, int notrigger)
+{
+	unsigned int cpu;
+
+	PRINT_INJECTING;
+	cpu = sched_getcpu();
+	wfile(EINJ_ETYPE, 0x1);
+	wfile(EINJ_APIC, cpu);
+	wfile(EINJ_FLAGS, 1);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_core_non_fatal(unsigned long long addr, void *vaddr, int notrigger)
+{
+	unsigned int cpu;
+
+	PRINT_INJECTING;
+	cpu = sched_getcpu();
+	wfile(EINJ_ETYPE, 0x2);
+	wfile(EINJ_APIC, cpu);
+	wfile(EINJ_FLAGS, 1);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_core_fatal(unsigned long long addr, void *vaddr, int notrigger)
+{
+	unsigned int cpu;
+
+	PRINT_INJECTING;
+	cpu = sched_getcpu();
+	wfile(EINJ_ETYPE, 0x4);
+	wfile(EINJ_APIC, cpu);
+	wfile(EINJ_FLAGS, 1);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
 #ifdef __x86_64__
 static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 {
@@ -662,6 +701,18 @@ struct test {
 	{
 		"mlock", "mlock target page then inject/read to generates SRAR machine check",
 		mlock_data_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+	},
+	{
+		"core_ce", "Core corrected error",
+		data_alloc, inject_core_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"core_non_fatal", "Core deferred error",
+		data_alloc, inject_core_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"core_fatal", "Core uncorrected error. Should fatal",
+		data_alloc, inject_core_fatal, 1, trigger_single, F_CMCI|F_FATAL,
 	},
 	{ NULL }
 };
