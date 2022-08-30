@@ -1006,6 +1006,7 @@ int main(int argc, char **argv)
 			}
 		} else {
 			t->inject(paddr, vaddr, t->notrigger);
+			sleep(3);
 			t->trigger(vaddr);
 			if (t->flags & F_SIGBUS) {
 				printf("Expected SIGBUS, didn't get one\n");
