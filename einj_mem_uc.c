@@ -510,10 +510,17 @@ static void *instr_alloc(void)
 	return (void *)((long)p & ~(pagesize - 1));
 }
 
+/*
+ * parameters to the single and write tests.
+ */
+int trigger_offset = 0;	/* where to hit after the poison addr */
+
 int trigger_single(char *addr)
 {
+	char *target = addr + trigger_offset;
+
 	PRINT_TRIGGERING;
-	return addr[0];
+	return target[0];
 }
 
 int trigger_double(char *addr)
@@ -530,16 +537,11 @@ int trigger_split(char *addr)
 	return a[0];
 }
 
-/*
- * parameters to the write tests.
- */
-int write_offset = 0;	/* where to hit after the poison addr */
-
 int trigger_write(char *addr)
 {
-	PRINT_TRIGGERING;
-	char *target = addr + write_offset;
+	char *target = addr + trigger_offset;
 
+	PRINT_TRIGGERING;
 	target[0] = 'a';
 	return 0;
 }
@@ -554,7 +556,7 @@ int trigger_write(char *addr)
 int trigger_write_byte(char *addr)
 {
 	int8_t __pu_val = 0x1E;
-	char *target = addr + write_offset;
+	char *target = addr + trigger_offset;
 
 	PRINT_TRIGGERING;
 	__put_mem_asm("strb", "%w", __pu_val, target);
@@ -565,7 +567,7 @@ int trigger_write_byte(char *addr)
 int trigger_write_word(char *addr)
 {
 	int16_t __pu_val = 0x1EFF;
-	char *target = addr + write_offset;
+	char *target = addr + trigger_offset;
 
 	PRINT_TRIGGERING;
 	__put_mem_asm("strh", "%w", __pu_val, target);
@@ -576,7 +578,7 @@ int trigger_write_word(char *addr)
 int trigger_write_dword(char *addr)
 {
 	int32_t __pu_val = 0x1FFFEEEE;
-	char *target = addr + write_offset;
+	char *target = addr + trigger_offset;
 
 	PRINT_TRIGGERING;
 	__put_mem_asm("str", "%w", __pu_val, target);
@@ -586,7 +588,7 @@ int trigger_write_dword(char *addr)
 int trigger_write_qword(char *addr)
 {
 	int64_t __pu_val = 0x1EEEFFFFFEEEE;
-	char *target = addr + write_offset;
+	char *target = addr + trigger_offset;
 
 	PRINT_TRIGGERING;
 	__put_mem_asm("str", "%x", __pu_val, target);
@@ -965,7 +967,7 @@ int main(int argc, char **argv)
 		parse_memcpy(optarg);
 		break;
 	case 'z':
-		write_offset = strtod(optarg, NULL);
+		trigger_offset = strtod(optarg, NULL);
 		break;
 	case 'S':
 		Sflag = 1;
