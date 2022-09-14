@@ -920,7 +920,7 @@ static jmp_buf env;
 
 static void recover(int sig, siginfo_t *si, void *v)
 {
-	printf("SIGBUS: addr = %p\n", si->si_addr);
+	printf("signal %d code %d addr %p\n", sig, si->si_code, si->si_addr);
 	siglongjmp(env, 1);
 }
 
