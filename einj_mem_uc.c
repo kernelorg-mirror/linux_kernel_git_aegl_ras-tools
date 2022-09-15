@@ -23,6 +23,7 @@
 #include <errno.h>
 #include <sys/syscall.h>
 #include <linux/futex.h>
+#include <pthread.h>
 
 #ifndef MAP_HUGETLB
 #define MAP_HUGETLB 0x40000
@@ -596,6 +597,35 @@ int trigger_write_qword(char *addr)
 }
 #endif
 
+int thread(char *addr)
+{
+	printf(">> trigger_thread\n");
+
+	return addr[0];
+}
+
+int trigger_thread(char *addr)
+{
+	unsigned long ret;
+	pthread_t id1, id2;
+
+	ret = pthread_create(&id1, NULL, (void*)thread, addr);
+	if (ret != 0) {
+		printf("create pthread error\n");
+		exit(1);
+	}
+
+	ret = pthread_create(&id2, NULL, (void*)thread, addr);
+	if (ret != 0) {
+		printf("create pthread error\n");
+		exit(1);
+	}
+
+	pthread_join(id1, NULL);
+	pthread_join(id2, NULL);
+
+	return 0;
+}
 /*
  * parameters to the memcpy and copyin tests.
  */
@@ -848,6 +878,10 @@ struct test {
 	{
 		"patrol", "Patrol scrubber, generates SRAO machine check",
 		data_alloc, inject_uc, 0, trigger_patrol, F_EITHER|F_LONGWAIT,
+	},
+	{
+		"thread", "Single read by two threads to target address at the same time, generates SRAR machine check",
+		data_alloc, inject_uc, 1, trigger_thread, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"llc", "Cache write-back, generates SRAO machine check",
