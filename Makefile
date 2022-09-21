@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0
+
 CFLAGS	= -O
 
 all: mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0
+
 	.globl do_memcpy
 	.type   do_memcpy, @function
 do_memcpy:
