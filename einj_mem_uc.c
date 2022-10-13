@@ -26,6 +26,7 @@
 #include <sys/syscall.h>
 #include <linux/futex.h>
 #include <pthread.h>
+#include <sys/wait.h>
 
 #ifndef MAP_HUGETLB
 #define MAP_HUGETLB 0x40000
@@ -443,9 +444,9 @@ static void *hugetlb_alloc(void)
 	return p + HPS / 4;
 }
 
-static void *data_alloc(void)
+static void *data_alloc_common(int flag)
 {
-	char	*p = mmap(NULL, pagesize, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANON, -1, 0);
+	char	*p = mmap(NULL, pagesize, PROT_READ|PROT_WRITE, flag, -1, 0);
 	int	i;
 
 	if (p == NULL) {
@@ -456,6 +457,16 @@ static void *data_alloc(void)
 	for (i = 0; i < pagesize; i++)
 		p[i] = random();
 	return p + pagesize / 4;
+}
+
+static void *data_alloc(void)
+{
+	return data_alloc_common(MAP_SHARED|MAP_ANON);
+}
+
+static void *data_alloc_private(void)
+{
+	return data_alloc_common(MAP_PRIVATE|MAP_ANON);
 }
 
 static FILE *pcfile;
@@ -718,6 +729,25 @@ int trigger_copyout(char *addr)
 	return 0;
 }
 
+int trigger_copy_on_write(char *addr)
+{
+	int pid, status;
+
+	switch (pid = fork()) {
+	case -1:
+		fprintf(stderr, "%s: fork failed\n", progname);
+		return -1;
+	case 0:
+		/* force kernel to copy this page */
+		*addr = '*';
+		exit(0);
+	}
+
+	while (wait(&status) != pid)
+		;
+	return 0;
+}
+
 int trigger_patrol(char *addr)
 {
 	PRINT_TRIGGERING;
@@ -896,6 +926,10 @@ struct test {
 	{
 		"copyout", "Kernel copies data to user. Probably fatal",
 		page_cache_alloc, inject_uc, 1, trigger_copyout, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
+	},
+	{
+		"copy-on-write", "Kernel copies user page. Probably fatal",
+		data_alloc_private, inject_uc, 1, trigger_copy_on_write, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
 	},
 	{
 		"futex", "Kernel access to futex(2). Probably fatal",
