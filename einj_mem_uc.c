@@ -433,7 +433,7 @@ static void *hugetlb_alloc(void)
 	char	*p = mmap(NULL, HPS, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANON|MAP_HUGETLB, -1, 0);
 	int	i;
 
-	if (p == NULL) {
+	if (p == MAP_FAILED) {
 		fprintf(stderr, "%s: cannot allocate memory\n", progname);
 		exit(1);
 	}
