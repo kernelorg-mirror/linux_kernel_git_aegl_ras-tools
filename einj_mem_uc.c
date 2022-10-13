@@ -713,7 +713,7 @@ int trigger_copyout(char *addr)
 	rewind(pcfile);
 	PRINT_TRIGGERING;
 	ret = fread(buf, 1, pagesize, pcfile);
-	fprintf(stderr, "%s: read returned %d\n", progname);
+	fprintf(stderr, "%s: read returned %d\n", progname, ret);
 
 	return 0;
 }
