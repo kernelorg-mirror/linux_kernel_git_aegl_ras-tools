@@ -5,4 +5,7 @@ hornet
 lmce
 mca-recover
 vtop
+.vscode
+modules.order
+*.cmd
 

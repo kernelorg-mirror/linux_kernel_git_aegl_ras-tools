@@ -25,6 +25,11 @@
 #include <errno.h>
 #include <sys/syscall.h>
 #include <linux/futex.h>
+#include <pthread.h>
+
+#ifndef MAP_HUGETLB
+#define MAP_HUGETLB 0x40000
+#endif
 
 extern long long vtop(long long);
 extern void proc_cpuinfo(int *nsockets, int *ncpus, char *model, int *modelnum, int **apicmap);
@@ -50,6 +55,22 @@ static int *apicmap;
 #define EINJ_FLAGS "/sys/kernel/debug/apei/einj/flags"
 #define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
 #define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
+#define EINJ_VENDOR "/sys/kernel/debug/apei/einj/vendor"
+
+/*
+ * Vendor extensions for platform specific operations
+ */
+struct vendor_error_type_extension {
+	int32_t	length;
+	int32_t	pcie_sbdf;
+	int16_t	vendor_id;
+	int16_t	device_id;
+	int8_t	rev_id;
+	int8_t	reserved[3];
+};
+
+#define PRINT_INJECTING printf("injecting ...\n")
+#define PRINT_TRIGGERING printf("triggering ...\n")
 
 static int check_errortype_available(char *file, unsigned long long val)
 {
@@ -99,6 +120,8 @@ static void wfile(char *file, unsigned long long val)
 
 static void inject_uc(unsigned long long addr, void *vaddr, int notrigger)
 {
+	PRINT_INJECTING;
+
 	if (Sflag) {
 		vaddr = (void *)((long)vaddr & ~(pagesize - 1));
 		madvise(vaddr, pagesize, MADV_HWPOISON);
@@ -113,10 +136,51 @@ static void inject_uc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_DOIT, 1);
 }
 
+static void inject_core_ce(unsigned long long addr, void *vaddr, int notrigger)
+{
+	unsigned int cpu;
+
+	PRINT_INJECTING;
+	cpu = sched_getcpu();
+	wfile(EINJ_ETYPE, 0x1);
+	wfile(EINJ_APIC, cpu);
+	wfile(EINJ_FLAGS, 1);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_core_non_fatal(unsigned long long addr, void *vaddr, int notrigger)
+{
+	unsigned int cpu;
+
+	PRINT_INJECTING;
+	cpu = sched_getcpu();
+	wfile(EINJ_ETYPE, 0x2);
+	wfile(EINJ_APIC, cpu);
+	wfile(EINJ_FLAGS, 1);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_core_fatal(unsigned long long addr, void *vaddr, int notrigger)
+{
+	unsigned int cpu;
+
+	PRINT_INJECTING;
+	cpu = sched_getcpu();
+	wfile(EINJ_ETYPE, 0x4);
+	wfile(EINJ_APIC, cpu);
+	wfile(EINJ_FLAGS, 1);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+#ifdef __x86_64__
 static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 {
 	unsigned cpu;
 
+	PRINT_INJECTING;
 	cpu = sched_getcpu();
 	wfile(EINJ_ETYPE, 0x2);
 	wfile(EINJ_ADDR, addr);
@@ -126,7 +190,123 @@ static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_NOTRIGGER, notrigger);
 	wfile(EINJ_DOIT, 1);
 }
+#elif __aarch64__
+static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
+{
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x01);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
 
+
+static void inject_cmn_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x800);
+	wfile(EINJ_MASK, 0x01);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_gic_ce(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x200);
+	wfile(EINJ_MASK, 0x02);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_gic_non_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x02);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tcu_ce(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x200);
+	wfile(EINJ_MASK, 0x03);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tcu_non_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x03);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tcu_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x800);
+	wfile(EINJ_MASK, 0x03);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tbu_ce(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x200);
+	wfile(EINJ_MASK, 0x04);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tbu_non_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x400);
+	wfile(EINJ_MASK, 0x04);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_smmu_tbu_fatal(unsigned long long addr, void *vaddr, int notrigger) {
+	PRINT_INJECTING;
+	wfile(EINJ_ETYPE, 0x800);
+	wfile(EINJ_MASK, 0x04);
+	wfile(EINJ_FLAGS, 0x01);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+#endif
+
+static int is_privileged(void)
+{
+	if (getuid() != 0) {
+		fprintf(stderr, "%s: must be root to run error injection tests\n", progname);
+		return 0;
+	}
+	return 1;
+}
+
+static int is_einj_support(void)
+{
+	if (access("/sys/firmware/acpi/tables/EINJ", R_OK) == -1) {
+		fprintf(stderr, "%s: Error injection not supported, check your BIOS settings\n", progname);
+		return 0;
+	}
+	if (access(EINJ_NOTRIGGER, R_OK|W_OK) == -1) {
+		fprintf(stderr, "%s: Is the einj.ko module loaded?\n", progname);
+		return 0;
+	}
+	return 1;
+}
+
+#ifdef __x86_64__
 static int is_advanced_ras(char *model, int modelnum)
 {
 	switch (modelnum) {
@@ -148,18 +328,9 @@ static void check_configuration(void)
 	char	model[512];
 	int	modelnum;
 
-	if (getuid() != 0) {
-		fprintf(stderr, "%s: must be root to run error injection tests\n", progname);
+	if (!is_privileged() || !is_einj_support())
 		exit(1);
-	}
-	if (access("/sys/firmware/acpi/tables/EINJ", R_OK) == -1) {
-		fprintf(stderr, "%s: Error injection not supported, check your BIOS settings\n", progname);
-		exit(1);
-	}
-	if (access(EINJ_NOTRIGGER, R_OK|W_OK) == -1) {
-		fprintf(stderr, "%s: Is the einj.ko module loaded?\n", progname);
-		exit(1);
-	}
+
 	model[0] = '\0';
 	proc_cpuinfo(&nsockets, &ncpus, model, &modelnum, &apicmap);
 	if (nsockets == 0 || ncpus == 0) {
@@ -176,6 +347,38 @@ static void check_configuration(void)
 		exit(1);
 	}
 }
+#elif __aarch64__
+
+static int is_advanced_ras(void)
+{
+	FILE	*fp = fopen(EINJ_VENDOR, "r");
+	struct	vendor_error_type_extension v;
+	int8_t	domain, bus, dev, func;
+	int ret;
+
+	ret = fscanf(fp, "%x:%x:%x.%x vendor_id=%x device_id=%x rev_id=%x\n",
+		&domain, &bus, &dev, &func,
+		 &v.vendor_id, &v.device_id, &v.rev_id);
+
+	if (ret != 7)
+		exit(1);
+
+	switch (v.vendor_id) {
+	case 0x1ded:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+static void check_configuration(void)
+{
+	if (!is_privileged() || !is_einj_support())
+		exit(1);
+	if (!is_advanced_ras())
+		exit(1);
+}
+#endif
 
 #define REP9(stmt) stmt;stmt;stmt;stmt;stmt;stmt;stmt;stmt;stmt
 
@@ -203,6 +406,41 @@ static void *thp_data_alloc(void)
 	for (i = 0; i < MB(128); i++)
 		p[i] = random();
 	return p + MB(64);
+}
+
+int get_huge_pagesize(void)
+{
+	FILE *fp;
+	char *line = NULL;
+	size_t linelen = 0;
+	int hpagesize = 0;
+	if ((fp = fopen("/proc/meminfo", "r")) == NULL) {
+		fprintf(stderr, "open /proc/meminfo");
+		exit(1);
+	}
+	while (getline(&line, &linelen, fp) > 0) {
+		if (sscanf(line, "Hugepagesize: %d kB", &hpagesize) >= 1)
+			break;
+	}
+	free(line);
+	fclose(fp);
+	return hpagesize * 1024;
+}
+
+static void *hugetlb_alloc(void)
+{
+	int	HPS = get_huge_pagesize();
+	char	*p = mmap(NULL, HPS, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANON|MAP_HUGETLB, -1, 0);
+	int	i;
+
+	if (p == NULL) {
+		fprintf(stderr, "%s: cannot allocate memory\n", progname);
+		exit(1);
+	}
+	srandom(getpid() * time(NULL));
+	for (i = 0; i < HPS; i++)
+		p[i] = random();
+	return p + HPS / 4;
 }
 
 static void *data_alloc(void)
@@ -275,13 +513,22 @@ static void *instr_alloc(void)
 	return (void *)((long)p & ~(pagesize - 1));
 }
 
+/*
+ * parameters to the single and write tests.
+ */
+int trigger_offset = 0;	/* where to hit after the poison addr */
+
 int trigger_single(char *addr)
 {
-	return addr[0];
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	return target[0];
 }
 
 int trigger_double(char *addr)
 {
+	PRINT_TRIGGERING;
 	return addr[0] + addr[1];
 }
 
@@ -289,15 +536,98 @@ int trigger_split(char *addr)
 {
 	long *a = (long *)(addr - 1);
 
+	PRINT_TRIGGERING;
 	return a[0];
 }
 
 int trigger_write(char *addr)
 {
-	addr[0] = 'a';
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	target[0] = 'a';
 	return 0;
 }
 
+#ifdef __aarch64__
+#define __put_mem_asm(store, reg, x, addr)				\
+	asm volatile(							\
+	store "	" reg "0, [%1]\n"					\
+	:								\
+	: "r" (x), "r" (addr))
+
+int trigger_write_byte(char *addr)
+{
+	int8_t __pu_val = 0x1E;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm("strb", "%w", __pu_val, target);
+
+	return 0;
+}
+
+int trigger_write_word(char *addr)
+{
+	int16_t __pu_val = 0x1EFF;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm("strh", "%w", __pu_val, target);
+
+	return 0;
+}
+
+int trigger_write_dword(char *addr)
+{
+	int32_t __pu_val = 0x1FFFEEEE;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm("str", "%w", __pu_val, target);
+	return 0;
+}
+
+int trigger_write_qword(char *addr)
+{
+	int64_t __pu_val = 0x1EEEFFFFFEEEE;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm("str", "%x", __pu_val, target);
+	return 0;
+}
+#endif
+
+int thread(char *addr)
+{
+	printf(">> trigger_thread\n");
+
+	return addr[0];
+}
+
+int trigger_thread(char *addr)
+{
+	unsigned long ret;
+	pthread_t id1, id2;
+
+	ret = pthread_create(&id1, NULL, (void*)thread, addr);
+	if (ret != 0) {
+		printf("create pthread error\n");
+		exit(1);
+	}
+
+	ret = pthread_create(&id2, NULL, (void*)thread, addr);
+	if (ret != 0) {
+		printf("create pthread error\n");
+		exit(1);
+	}
+
+	pthread_join(id1, NULL);
+	pthread_join(id2, NULL);
+
+	return 0;
+}
 /*
  * parameters to the memcpy and copyin tests.
  */
@@ -342,6 +672,7 @@ int trigger_memcpy(char *addr)
 	char *src = addr - memcpy_runup;
 	char *dst = addr + pagesize / 2;
 
+	PRINT_TRIGGERING;
 	dst -= memcpy_align;
 	do_memcpy(dst, src, memcpy_size);
 	return 0;
@@ -359,6 +690,7 @@ int trigger_copyin(char *addr)
 		return -1;
 	}
 	(void)unlink(filename);
+	PRINT_TRIGGERING;
 	if ((ret = write(copyin_fd, addr - memcpy_runup, memcpy_size)) != memcpy_size) {
 		if (ret == -1)
 			fprintf(stderr, "%s: couldn't write temp file (errno=%d)\n", progname, errno);
@@ -379,6 +711,7 @@ int trigger_copyout(char *addr)
 		return -1;
 	}
 	rewind(pcfile);
+	PRINT_TRIGGERING;
 	ret = fread(buf, 1, pagesize, pcfile);
 	fprintf(stderr, "%s: read returned %d\n", progname);
 
@@ -387,17 +720,29 @@ int trigger_copyout(char *addr)
 
 int trigger_patrol(char *addr)
 {
+	PRINT_TRIGGERING;
 	sleep(1);
 }
 
+#ifdef __x86_64__
 int trigger_llc(char *addr)
 {
+	PRINT_TRIGGERING;
 	asm volatile("clflush %0" : "+m" (*addr));
 }
+#elif __aarch64__
+int trigger_llc(char *addr)
+{
+	asm volatile("dc civac, %0" : : "r" (addr) : "memory");
+}
+#endif
 
 int trigger_instr(char *addr)
 {
-	int ret = dosums();
+	int ret;
+
+	PRINT_TRIGGERING;
+	ret = dosums();
 
 	if (ret != 729)
 		printf("Corruption during instruction fault recovery (%d)\n", ret);
@@ -415,6 +760,7 @@ int trigger_futex(char *addr)
 {
 	int ret;
 
+	PRINT_TRIGGERING;
 	ret = futex((int *)addr, FUTEX_WAIT, 0, NULL, NULL, 0);
 	if (ret == -1)
 		printf("futex returned with errno=%d\n", errno);
@@ -458,9 +804,71 @@ struct test {
 		thp_data_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
+		"hugetlb", "Try to inject in hugetlb page, generates SRAR machine check",
+		hugetlb_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+	},
+	{
 		"store", "Write to target address. Should generate a UCNA/CMCI",
 		data_alloc, inject_uc, 1, trigger_write, F_CMCI,
 	},
+#ifdef __aarch64__
+	{
+		"cmn_non_fatal", "CMN SLC Data RAM DE. Should generate a UCNA/CMCI",
+		data_alloc, inject_llc, 1, trigger_single, F_CMCI,
+	},
+	{
+		"cmn_fatal", "CMN SLC Data RAM UE. Should fatal",
+		data_alloc, inject_cmn_fatal, 1, trigger_single, F_FATAL,
+	},
+	{
+		"gic_ce", "GIC corrected error. Should generate a CMCI",
+		data_alloc, inject_gic_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"gic_non_fatal", "GIC deferred error",
+		data_alloc, inject_gic_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tcu_ce", "SMMU TCU corrected error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tcu_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tcu_non_fatal", "SMMU TCU deferred error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tcu_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tcu_fatal", "SMMU TCU uncorrected error. Should fatal",
+		data_alloc, inject_smmu_tcu_fatal, 1, trigger_single, F_FATAL,
+	},
+	{
+		"smmu_tbu_ce", "SMMU TBU corrected error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tbu_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tbu_non_fatal", "SMMU TBU deferred error. Should generate a UCNA/CMCI",
+		data_alloc, inject_smmu_tbu_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"smmu_tbu_fatal", "SMMU TBU uncorrected error. Should fatal",
+		data_alloc, inject_smmu_tbu_fatal, 1, trigger_single, F_FATAL,
+	},
+	{
+		"strbyte", "Write to target address. Should generate a UCNA/CMCI",
+		data_alloc, inject_uc, 1, trigger_write_byte, F_CMCI,
+	},
+	{
+		"strword", "Write to target address. Should generate a UCNA/CMCI",
+		data_alloc, inject_uc, 1, trigger_write_word, F_CMCI,
+	},
+	{
+		"strdword", "Write to target address. Should generate a UCNA/CMCI",
+		data_alloc, inject_uc, 1, trigger_write_dword, F_CMCI,
+	},
+	{
+		"strqword", "Write to target address. Should generate a UCNA/CMCI",
+		data_alloc, inject_uc, 1, trigger_write_qword, F_CMCI,
+	},
+#endif
 	{
 		"memcpy", "Streaming read from target address. Probably fatal",
 		data_alloc, inject_uc, 1, trigger_memcpy, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
@@ -472,6 +880,10 @@ struct test {
 	{
 		"patrol", "Patrol scrubber, generates SRAO machine check",
 		data_alloc, inject_uc, 0, trigger_patrol, F_EITHER|F_LONGWAIT,
+	},
+	{
+		"thread", "Single read by two threads to target address at the same time, generates SRAR machine check",
+		data_alloc, inject_uc, 1, trigger_thread, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"llc", "Cache write-back, generates SRAO machine check",
@@ -492,6 +904,18 @@ struct test {
 	{
 		"mlock", "mlock target page then inject/read to generates SRAR machine check",
 		mlock_data_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+	},
+	{
+		"core_ce", "Core corrected error",
+		data_alloc, inject_core_ce, 1, trigger_single, F_CMCI,
+	},
+	{
+		"core_non_fatal", "Core deferred error",
+		data_alloc, inject_core_non_fatal, 1, trigger_single, F_CMCI,
+	},
+	{
+		"core_fatal", "Core uncorrected error. Should fatal",
+		data_alloc, inject_core_fatal, 1, trigger_single, F_CMCI|F_FATAL,
 	},
 	{ NULL }
 };
@@ -532,7 +956,7 @@ static jmp_buf env;
 
 static void recover(int sig, siginfo_t *si, void *v)
 {
-	printf("SIGBUS: addr = %p\n", si->si_addr);
+	printf("signal %d code %d addr %p\n", sig, si->si_code, si->si_addr);
 	siglongjmp(env, 1);
 }
 
@@ -544,19 +968,22 @@ struct sigaction recover_act = {
 int main(int argc, char **argv)
 {
 	int c, i;
-	int	count = 1, cmci_wait_count = 0;
+	int	count = 1;
 	double	delay = 1.0;
 	struct test *t;
 	void	*vaddr;
 	long long paddr;
+#ifdef __x86_64__
+	int	cmci_wait_count = 0;
+	int	either;
 	long	b_mce, b_cmci, a_mce, a_cmci;
 	struct timeval t1, t2;
-	int either;
+#endif
 
 	progname = argv[0];
 	pagesize = getpagesize();
 
-	while ((c = getopt(argc, argv, "ac:d:fhim:S")) != -1) switch (c) {
+	while ((c = getopt(argc, argv, "ac:d:fhim:z:S")) != -1) switch (c) {
 	case 'a':
 		all_flag = 1;
 		break;
@@ -575,6 +1002,9 @@ int main(int argc, char **argv)
 	case 'm':
 		parse_memcpy(optarg);
 		break;
+	case 'z':
+		trigger_offset = strtod(optarg, NULL);
+		break;
 	case 'S':
 		Sflag = 1;
 		break;
@@ -583,7 +1013,8 @@ int main(int argc, char **argv)
 		break;
 	}
 
-	check_configuration();
+	if (Sflag == 0)
+		check_configuration();
 
 	if (optind < argc)
 		t = lookup_test(argv[optind]);
@@ -598,20 +1029,22 @@ int main(int argc, char **argv)
 	sigaction(SIGBUS, &recover_act, NULL);
 
 	for (i = 0; i < count; i++) {
-		cmci_wait_count = 0;
-		either = 0;
 		vaddr = t->alloc();
 		paddr = vtop((long long)vaddr);
 		printf("%d: %-8s vaddr = %p paddr = %llx\n", i, t->testname, vaddr, paddr);
-
+#ifdef __x86_64__
+		cmci_wait_count = 0;
+		either = 0;
 		proc_interrupts(&b_mce, &b_cmci);
 		gettimeofday(&t1, NULL);
+#endif
 		if (sigsetjmp(env, 1)) {
 			if ((t->flags & F_SIGBUS) == 0) {
 				printf("Unexpected SIGBUS\n");
 			}
 		} else {
 			t->inject(paddr, vaddr, t->notrigger);
+			sleep(3);
 			t->trigger(vaddr);
 			if (t->flags & F_SIGBUS) {
 				printf("Expected SIGBUS, didn't get one\n");
@@ -636,13 +1069,13 @@ int main(int argc, char **argv)
 
 		/* Give system a chance to process on possibly deep C-state idle cpus */
 		usleep(100);
-
+#ifdef __x86_64__
 		proc_interrupts(&a_mce, &a_cmci);
-
+#endif
 		if (t->flags & F_FATAL) {
 			printf("Big surprise ... still running. Thought that would be fatal\n");
 		}
-
+#ifdef __x86_64__
 		if (Sflag == 0 && (t->flags & (F_MCE | F_EITHER))) {
 			if (a_mce == b_mce) {
 				if (t->flags & F_EITHER)
@@ -718,6 +1151,7 @@ skip2:
 			while (t->flags & F_FATAL)
 				t = next_test(t);
 		}
+#endif
 	}
 
 	printf("Test passed\n");
