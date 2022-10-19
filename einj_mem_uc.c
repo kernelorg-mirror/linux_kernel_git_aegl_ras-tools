@@ -46,6 +46,8 @@ static int all_flag;
 static int Sflag;
 static long pagesize;
 static int *apicmap;
+static int child_process;
+
 #define	CACHE_LINE_SIZE	64
 
 #define EINJ_ETYPE "/sys/kernel/debug/apei/einj/error_type"
@@ -738,14 +740,19 @@ int trigger_copy_on_write(char *addr)
 		fprintf(stderr, "%s: fork failed\n", progname);
 		return -1;
 	case 0:
+		child_process = 1;
 		/* force kernel to copy this page */
+		PRINT_TRIGGERING;
 		*addr = '*';
 		exit(0);
 	}
 
+	fprintf(stderr, "%s: COW parent waiting for pid=%d\n", progname, pid);
 	while (wait(&status) != pid)
 		;
-	return 0;
+
+	PRINT_TRIGGERING;
+	return addr[0];
 }
 
 int trigger_patrol(char *addr)
@@ -1186,6 +1193,8 @@ skip2:
 				t = next_test(t);
 		}
 #endif
+		if (child_process)
+			break;
 	}
 
 	printf("Test passed\n");
