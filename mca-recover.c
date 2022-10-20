@@ -132,7 +132,8 @@ int main(int argc, char **argv)
 
 	sigaction(SIGBUS, &recover_act, NULL);
 
-	fgets(reply, sizeof reply, stdin);
+	if (fgets(reply, sizeof reply, stdin) == NULL)
+		printf("\nI said 'Press <ENTER>'. Continuing anyway\n");
 
 	i = consume_poison();
 
