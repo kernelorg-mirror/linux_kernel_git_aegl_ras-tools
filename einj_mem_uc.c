@@ -767,10 +767,21 @@ int trigger_llc(char *addr)
 	PRINT_TRIGGERING;
 	asm volatile("clflush %0" : "+m" (*addr));
 }
+
+int trigger_prefetch(char *addr)
+{
+}
 #elif __aarch64__
 int trigger_llc(char *addr)
 {
 	asm volatile("dc civac, %0" : : "r" (addr) : "memory");
+}
+
+int trigger_prefetch(char *addr)
+{
+	PRINT_TRIGGERING;
+	asm volatile("prfm pldl1keep, %a0\n" : : "p" (addr));
+	sleep(5);
 }
 #endif
 
@@ -906,6 +917,10 @@ struct test {
 		data_alloc, inject_uc, 1, trigger_write_qword, F_CMCI,
 	},
 #endif
+	{
+		"prefetch", "Prefetch data into L1 cache. Should generate CMCI",
+		data_alloc, inject_uc, 1, trigger_prefetch, F_CMCI,
+	},
 	{
 		"memcpy", "Streaming read from target address. Probably fatal",
 		data_alloc, inject_uc, 1, trigger_memcpy, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,

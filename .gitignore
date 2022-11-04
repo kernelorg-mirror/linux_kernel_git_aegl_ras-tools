@@ -8,4 +8,6 @@ vtop
 .vscode
 modules.order
 *.cmd
+*.mod
+*.mod.c
 
