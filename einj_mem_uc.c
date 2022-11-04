@@ -770,6 +770,9 @@ int trigger_llc(char *addr)
 
 int trigger_prefetch(char *addr)
 {
+	PRINT_TRIGGERING;
+	__builtin_prefetch(addr, 0, 3);
+	sleep(5);
 }
 #elif __aarch64__
 int trigger_llc(char *addr)
