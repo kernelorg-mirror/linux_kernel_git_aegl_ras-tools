@@ -367,10 +367,11 @@ static int is_advanced_ras(void)
 		exit(1);
 
 	switch (v.vendor_id) {
-	case 0x1ded:
+	case 0x1ded: /* Alibaba (China) Co., Ltd. */
 		return 1;
 	default:
-		return 0;
+		fprintf(stderr, "%s: warning: unknown vendor, cpu may not support recovery\n", progname);
+		return 1;
 	}
 }
 
