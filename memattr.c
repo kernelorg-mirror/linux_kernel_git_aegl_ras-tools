@@ -35,6 +35,7 @@ typedef struct
 	long long int paddr;
 } mpgprot_drv_ctx;
 
+extern long long vtop(long long);
 #define DEV_NAME "/dev/pgprot_drv"
 #define PAGE_SHIFT 12
 static mpgprot_drv_ctx *ctx = NULL;
@@ -49,6 +50,15 @@ static char *progname;
 #define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
 #define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
 #define EINJ_VENDOR "/sys/kernel/debug/apei/einj/vendor"
+
+static int is_privileged(void)
+{
+	if (getuid() != 0) {
+		fprintf(stderr, "%s: must be root to run error injection tests\n", progname);
+		return 0;
+	}
+	return 1;
+}
 
 static void wfile(char *file, unsigned long long val)
 {
@@ -66,39 +76,6 @@ static void wfile(char *file, unsigned long long val)
 		fprintf(stderr, "%s: write error on '%s'\n", progname, file);
 		exit(1);
 	}
-}
-
-/*
- * get information about address from /proc/self/pagemap
- */
-unsigned long long vtop(unsigned long long addr)
-{
-	static int pagesize;
-	unsigned long long pinfo;
-	long offset;
-	int fd;
-
-	if (pagesize == 0)
-		pagesize = getpagesize();
-	offset = addr / pagesize * (sizeof pinfo);
-	fd = open("/proc/self/pagemap", O_RDONLY);
-	if (fd == -1)
-	{
-		perror("pagemap");
-		exit(1);
-	}
-	if (pread(fd, &pinfo, sizeof pinfo, offset) != sizeof pinfo)
-	{
-		perror("pagemap");
-		exit(1);
-	}
-	close(fd);
-	if ((pinfo & (1ull << 63)) == 0)
-	{
-		printf("page not present\n");
-		return ~0ull;
-	}
-	return ((pinfo & 0x007fffffffffffffull) * pagesize) + (addr & (pagesize - 1));
 }
 
 static void inject_uc(unsigned long long addr, void *vaddr, int notrigger)
@@ -132,6 +109,8 @@ int main(int argc, char *argv[])
 	void *vaddr;
 
 	progname = argv[0];
+	if (!is_privileged())
+		exit(1);
 	while ((c = getopt(argc, argv, "pb")) != -1)
 		switch (c)
 		{
@@ -146,7 +125,7 @@ int main(int argc, char *argv[])
 	kfd = open(DEV_NAME, O_RDWR | O_NDELAY);
 	if (kfd < 0)
 	{
-		printf("open file %s error\n", DEV_NAME);
+		printf("open file %s error: Is the pgprot_drv.ko module loaded?\n", DEV_NAME);
 		return -1;
 	}
 

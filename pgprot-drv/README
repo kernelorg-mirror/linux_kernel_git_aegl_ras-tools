@@ -8,7 +8,6 @@ Usage:
 1. Compile the driver and test case
 
 	make
-	gcc -o test test.c
 
 2. Install the module with explicit memory attribute
 
@@ -27,13 +26,13 @@ Note: memory attribute index may vary with different kernel version.
 reset.  Run user-level test case with -b to bench performance. When the memory
 attribute is normal memory (pgprot=0):
 
-	#./test -b
+	#./memattr -b
 	check ctx: vaddr = 0xffff8b12d000, num 56, paddr 8d3512000
 	Buffer size: 4 KB, stride 128, time 0.000095 s, latency 1.45 ns
 
 While if set the memory attribute as MT_DEVICE_nGnRnE (pgprot=4):
 
-	#./test -b 
+	#./memattr -b
 	check ctx: vaddr = 0xffff8652f000, num 56, paddr 8a2af2000
 	Buffer size: 4 KB, stride 128, time 0.008787 s, latency 134.15 ns
 
@@ -41,7 +40,7 @@ While if set the memory attribute as MT_DEVICE_nGnRnE (pgprot=4):
 Run user-level test case with -p to poison.
 
 	modprobe einj
-	./test -p
+	./memattr -p
 
 Check dmesg with PTE value:
 
