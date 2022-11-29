@@ -7,8 +7,8 @@ all: mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr vict
 clean:
 	rm -f *.o mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim
 
-mca-recover: mca-recover.c
-	cc -o mca-recover $(CFLAGS) mca-recover.c
+mca-recover: mca-recover.o proc_pagemap.o
+	cc -o mca-recover $(CFLAGS) mca-recover.o proc_pagemap.o
 
 vtop: vtop.c
 	cc -o vtop $(CFLAGS) vtop.c

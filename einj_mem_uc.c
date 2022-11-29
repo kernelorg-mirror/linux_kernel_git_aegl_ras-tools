@@ -32,7 +32,7 @@
 #define MAP_HUGETLB 0x40000
 #endif
 
-extern long long vtop(long long);
+unsigned long long vtop(unsigned long long addr, pid_t pid);
 extern void proc_cpuinfo(int *nsockets, int *ncpus, char *model, int *modelnum, int **apicmap);
 extern void proc_interrupts(long *nmce, long *ncmci);
 extern void do_memcpy(void *dst, void *src, int cnt);
@@ -1033,6 +1033,7 @@ int main(int argc, char **argv)
 	struct test *t;
 	void	*vaddr;
 	long long paddr;
+	pid_t pid;
 #ifdef __x86_64__
 	int	cmci_wait_count = 0;
 	int	either;
@@ -1042,6 +1043,7 @@ int main(int argc, char **argv)
 
 	progname = argv[0];
 	pagesize = getpagesize();
+	pid = getpid();
 
 	while ((c = getopt(argc, argv, "ac:d:fhim:z:S")) != -1) switch (c) {
 	case 'a':
@@ -1090,7 +1092,7 @@ int main(int argc, char **argv)
 
 	for (i = 0; i < count; i++) {
 		vaddr = t->alloc();
-		paddr = vtop((long long)vaddr);
+		paddr = vtop((long long)vaddr, pid);
 		printf("%d: %-8s vaddr = %p paddr = %llx\n", i, t->testname, vaddr, paddr);
 #ifdef __x86_64__
 		cmci_wait_count = 0;
@@ -1122,7 +1124,7 @@ int main(int argc, char **argv)
 		}
 
 		/* if system didn't already take page offline, ask it to do so now */
-		if (paddr == vtop((long long)vaddr)) {
+		if (paddr == vtop((long long)vaddr, pid)) {
 			printf("Manually take page offline\n");
 			wfile("/sys/devices/system/memory/hard_offline_page", paddr);
 		}

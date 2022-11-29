@@ -35,7 +35,7 @@ typedef struct
 	long long int paddr;
 } mpgprot_drv_ctx;
 
-extern long long vtop(long long);
+extern unsigned long long vtop(unsigned long long addr, pid_t pid);
 #define DEV_NAME "/dev/pgprot_drv"
 #define PAGE_SHIFT 12
 static mpgprot_drv_ctx *ctx = NULL;

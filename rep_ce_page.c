@@ -28,7 +28,7 @@
 
 volatile int trigger;
 
-extern unsigned long long vtop(unsigned long long addr);
+extern unsigned long long vtop(unsigned long long addr, pid_t pid);
 
 static void wfile(char *file, unsigned long val)
 {
@@ -54,6 +54,7 @@ int main(int argc, char **argv)
 	unsigned long long paddr;
 	int tries = MAX_TRIES;
 	int i;
+	pid_t pid;
 
 	if (argc == 2)
 		tries = atoi(argv[1]);
@@ -62,13 +63,14 @@ int main(int argc, char **argv)
 		perror("mmap");
 		return 1;
 	}
+	pid = getpid();
 
 	wfile(EINJ_ETYPE, 0x8);
 	wfile(EINJ_MASK, ~0x0ul);
 	wfile(EINJ_NOTRIGGER, 1);
 
 	*addr = '*';
-	paddr = vtop((unsigned long long)addr);
+	paddr = vtop((unsigned long long)addr, pid);
 
 	for (i = 0; i < tries; i++) {
 		printf("%d: Inject to vaddr=%p paddr=0x%llx\n", i, addr, paddr);
@@ -77,7 +79,7 @@ int main(int argc, char **argv)
 		usleep(250);
 		trigger += *addr;
 		sleep(2);
-		if (paddr != vtop((unsigned long long)addr))
+		if (paddr != vtop((unsigned long long)addr, pid))
 			break;
 	}
 
