@@ -474,7 +474,7 @@ static void *data_alloc_private(void)
 
 static FILE *pcfile;
 
-static void *page_cache_alloc(void)
+static void *map_file_alloc(void)
 {
 	char c, *p;
 	int i;
@@ -642,6 +642,34 @@ int trigger_thread(char *addr)
 
 	return 0;
 }
+
+int trigger_share(char *addr)
+{
+	int pid, status;
+
+	switch (pid = fork()) {
+	case -1:
+		fprintf(stderr, "%s: fork failed\n", progname);
+		return -1;
+	case 0:
+		/* mmap share memory */
+		char *p = mmap(NULL, pagesize, PROT_READ, MAP_SHARED, fileno(pcfile), 0);
+		if (p == NULL) {
+			fprintf(stderr, "%s: cannot mmap sharefile\n", progname);
+			exit(1);
+		}
+
+		PRINT_TRIGGERING;
+		return *(p + pagesize / 4);
+	}
+
+	while (wait(&status) != pid)
+		;
+
+	PRINT_TRIGGERING;
+	return addr[0];
+}
+
 /*
  * parameters to the memcpy and copyin tests.
  */
@@ -942,6 +970,10 @@ struct test {
 		data_alloc, inject_uc, 1, trigger_thread, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
+		"share", "Share memory is read by two tasks to target address, generates SRAR machine check",
+		map_file_alloc, inject_uc, 1, trigger_share, F_MCE|F_CMCI|F_SIGBUS,
+	},
+	{
 		"llc", "Cache write-back, generates SRAO machine check",
 		data_alloc, inject_llc, 1, trigger_llc, F_MCE,
 	},
@@ -951,7 +983,7 @@ struct test {
 	},
 	{
 		"copyout", "Kernel copies data to user. Probably fatal",
-		page_cache_alloc, inject_uc, 1, trigger_copyout, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
+		map_file_alloc, inject_uc, 1, trigger_copyout, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
 	},
 	{
 		"copy-on-write", "Kernel copies user page. Probably fatal",
