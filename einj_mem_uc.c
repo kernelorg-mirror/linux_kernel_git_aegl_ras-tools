@@ -646,6 +646,7 @@ int trigger_thread(char *addr)
 int trigger_share(char *addr)
 {
 	int pid, status;
+	char *p;
 
 	switch (pid = fork()) {
 	case -1:
@@ -653,7 +654,7 @@ int trigger_share(char *addr)
 		return -1;
 	case 0:
 		/* mmap share memory */
-		char *p = mmap(NULL, pagesize, PROT_READ, MAP_SHARED, fileno(pcfile), 0);
+		p = mmap(NULL, pagesize, PROT_READ, MAP_SHARED, fileno(pcfile), 0);
 		if (p == NULL) {
 			fprintf(stderr, "%s: cannot mmap sharefile\n", progname);
 			exit(1);
