@@ -49,6 +49,7 @@ static int *apicmap;
 static int child_process;
 
 #define	CACHE_LINE_SIZE	64
+#define	DOUBLE_INJECT_OFFSET (pagesize / 4)
 
 #define EINJ_ETYPE "/sys/kernel/debug/apei/einj/error_type"
 #define EINJ_ETYPE_AVAILABLE "/sys/kernel/debug/apei/einj/available_error_type"
@@ -136,6 +137,27 @@ static void inject_uc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_MASK, ~0x0ul);
 	wfile(EINJ_FLAGS, 2);
 	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+}
+
+static void inject_double_uc(unsigned long long addr, void *vaddr, int notrigger)
+{
+	PRINT_INJECTING;
+
+	if (Sflag) {
+		vaddr = (void *)((long)vaddr & ~(pagesize - 1));
+		madvise(vaddr, pagesize, MADV_HWPOISON);
+		return;
+	}
+
+	wfile(EINJ_ETYPE, 0x10);
+	wfile(EINJ_ADDR, addr);
+	wfile(EINJ_MASK, ~0x0ul);
+	wfile(EINJ_FLAGS, 2);
+	wfile(EINJ_NOTRIGGER, notrigger);
+	wfile(EINJ_DOIT, 1);
+
+	wfile(EINJ_ADDR, vtop((unsigned long long)(vaddr + DOUBLE_INJECT_OFFSET), getpid()));
 	wfile(EINJ_DOIT, 1);
 }
 
@@ -671,6 +693,14 @@ int trigger_share(char *addr)
 	return addr[0];
 }
 
+int trigger_overflow(char *addr)
+{
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	return target[0] + (target + DOUBLE_INJECT_OFFSET)[0];
+}
+
 /*
  * parameters to the memcpy and copyin tests.
  */
@@ -973,6 +1003,10 @@ struct test {
 	{
 		"share", "Share memory is read by two tasks to target address, generates SRAR machine check",
 		map_file_alloc, inject_uc, 1, trigger_share, F_MCE|F_CMCI|F_SIGBUS,
+	},
+	{
+		"overflow", "Read to two target addresses at the same time, Probably fatal",
+		data_alloc, inject_double_uc, 1, trigger_overflow, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
 	},
 	{
 		"llc", "Cache write-back, generates SRAO machine check",
