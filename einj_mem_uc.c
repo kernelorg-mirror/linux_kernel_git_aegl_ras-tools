@@ -1057,7 +1057,7 @@ static void show_help(void)
 {
 	struct test *t;
 
-	printf("Usage: %s [-a][-c count][-d delay][-f][-i] [-m runup:size:align][testname]\n", progname);
+	printf("Usage: %s [-a][-c count][-d delay][-f][-i][j][k] [-m runup:size:align][testname]\n", progname);
 	printf("  %-8s %-5s %s\n", "Testname", "Fatal", "Description");
 	for (t = tests; t->testname; t++)
 		printf("  %-8s %-5s %s\n", t->testname,
@@ -1098,10 +1098,40 @@ struct sigaction recover_act = {
 	.sa_flags = SA_SIGINFO,
 };
 
+void kick_by_file(struct test *t, char *addr) {
+	const char *trigger = "./trigger_start";
+	const char *trigger_flag = "trigger";
+	char trigger_buf[16];
+	int count = 64*3;
+	int fd;
+	errno = 0;
+
+	if (unlink(trigger) < 0 && errno != ENOENT) {
+		fprintf(stderr, "fail to remove trigger file\n");
+		exit(1);
+	}
+
+	memset(trigger_buf, 0, sizeof(trigger_buf));
+	while (count--) {
+		if ((fd = open(trigger, O_RDONLY)) < 0) {
+			sleep(1);
+			continue;
+		}
+		if (read(fd, trigger_buf, sizeof(trigger_buf)) > 0 &&
+			strstr(trigger_buf, trigger_flag) != NULL) {
+			break;
+		}
+		sleep(1);
+	}
+
+	/* trigger now */
+	t->trigger(addr);
+}
+
 int main(int argc, char **argv)
 {
 	int c, i;
-	int	count = 1;
+	int	count = 1, kick = 0, inject_skip_flag = 0;
 	double	delay = 1.0;
 	struct test *t;
 	void	*vaddr;
@@ -1118,7 +1148,7 @@ int main(int argc, char **argv)
 	pagesize = getpagesize();
 	pid = getpid();
 
-	while ((c = getopt(argc, argv, "ac:d:fhim:z:S")) != -1) switch (c) {
+	while ((c = getopt(argc, argv, "ac:d:fhijkm:z:S")) != -1) switch (c) {
 	case 'a':
 		all_flag = 1;
 		break;
@@ -1134,6 +1164,12 @@ int main(int argc, char **argv)
 	case 'i':
 		cmci_skip_flag = 1;
 		break;
+	case 'j':
+		inject_skip_flag = 1;
+		break;
+	case 'k':
+		kick = 1;
+		break;
 	case 'm':
 		parse_memcpy(optarg);
 		break;
@@ -1148,7 +1184,7 @@ int main(int argc, char **argv)
 		break;
 	}
 
-	if (Sflag == 0)
+	if (Sflag == 0 && inject_skip_flag == 0)
 		check_configuration();
 
 	if (optind < argc)
@@ -1178,9 +1214,13 @@ int main(int argc, char **argv)
 				printf("Unexpected SIGBUS\n");
 			}
 		} else {
-			t->inject(paddr, vaddr, t->notrigger);
+			if (!inject_skip_flag)
+				t->inject(paddr, vaddr, t->notrigger);
 			sleep(3);
-			t->trigger(vaddr);
+			if (kick)
+				kick_by_file(t, vaddr);
+			else
+				t->trigger(vaddr);
 			if (t->flags & F_SIGBUS) {
 				printf("Expected SIGBUS, didn't get one\n");
 			}
