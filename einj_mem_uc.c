@@ -27,6 +27,7 @@
 #include <linux/futex.h>
 #include <pthread.h>
 #include <sys/wait.h>
+#include <linux/version.h>
 
 #ifndef MAP_HUGETLB
 #define MAP_HUGETLB 0x40000
@@ -109,6 +110,11 @@ static void wfile(char *file, unsigned long long val)
 		fprintf(stderr, "%s: no support for error type: 0x%llx\n", progname, val);
 		exit(1);
 	}
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,14,0)
+	if (!strcmp(file, EINJ_FLAGS))
+		return;
+#endif
 
 	fp = fopen(file, "w");
 	if (fp == NULL) {
