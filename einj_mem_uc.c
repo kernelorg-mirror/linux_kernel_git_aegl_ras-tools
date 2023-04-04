@@ -9,29 +9,27 @@
  * Free Software Foundation.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
 #include <fcntl.h>
-#include <string.h>
 #include <time.h>
-#include <sys/mman.h>
 #include <sys/time.h>
 #include <setjmp.h>
 #include <signal.h>
 #define _GNU_SOURCE 1
 #define __USE_GNU 1
 #include <sched.h>
-#include <errno.h>
 #include <sys/syscall.h>
 #include <linux/futex.h>
 #include <pthread.h>
 #include <sys/wait.h>
-#include <linux/version.h>
+#include "einj.h"
 
 #ifndef MAP_HUGETLB
 #define MAP_HUGETLB 0x40000
 #endif
+
+char *progname;
+long pagesize;
+int Sflag;
 
 unsigned long long vtop(unsigned long long addr, pid_t pid);
 extern void proc_cpuinfo(int *nsockets, int *ncpus, char *model, int *modelnum, int **apicmap);
@@ -39,28 +37,15 @@ extern void proc_interrupts(long *nmce, long *ncmci);
 extern void do_memcpy(void *dst, void *src, int cnt);
 static void show_help(void);
 
-static char *progname;
 static int nsockets, ncpus, lcpus_persocket;
 static int force_flag;
 static int cmci_skip_flag;
 static int all_flag;
-static int Sflag;
-static long pagesize;
 static int *apicmap;
 static int child_process;
 
 #define	CACHE_LINE_SIZE	64
 #define	DOUBLE_INJECT_OFFSET (pagesize / 4)
-
-#define EINJ_ETYPE "/sys/kernel/debug/apei/einj/error_type"
-#define EINJ_ETYPE_AVAILABLE "/sys/kernel/debug/apei/einj/available_error_type"
-#define EINJ_ADDR "/sys/kernel/debug/apei/einj/param1"
-#define EINJ_MASK "/sys/kernel/debug/apei/einj/param2"
-#define EINJ_APIC "/sys/kernel/debug/apei/einj/param3"
-#define EINJ_FLAGS "/sys/kernel/debug/apei/einj/flags"
-#define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
-#define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
-#define EINJ_VENDOR "/sys/kernel/debug/apei/einj/vendor"
 
 /*
  * Vendor extensions for platform specific operations
@@ -73,78 +58,6 @@ struct vendor_error_type_extension {
 	int8_t	rev_id;
 	int8_t	reserved[3];
 };
-
-#define PRINT_INJECTING printf("injecting ...\n")
-#define PRINT_TRIGGERING printf("triggering ...\n")
-
-static int check_errortype_available(char *file, unsigned long long val)
-{
-	FILE *fp;
-	int ret = -1;
-	unsigned long long available_error_type;
-
-	if (strcmp(file, EINJ_ETYPE) != 0) return 0;
-
-	fp = fopen(EINJ_ETYPE_AVAILABLE, "r");
-	if (!fp) {
-		fprintf(stderr, "%s: cannot open '%s'\n", progname, file);
-		exit(1);
-	}
-
-	while (fscanf(fp, "%llx%*[^\n]", &available_error_type) == 1) {
-		if (val == available_error_type) {
-			ret = 0;
-			break;
-		}
-	}
-
-	fclose(fp);
-	return ret;
-}
-
-static void wfile(char *file, unsigned long long val)
-{
-	FILE *fp;
-
-	if (check_errortype_available(file, val) != 0) {
-		fprintf(stderr, "%s: no support for error type: 0x%llx\n", progname, val);
-		exit(1);
-	}
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3,14,0)
-	if (!strcmp(file, EINJ_FLAGS))
-		return;
-#endif
-
-	fp = fopen(file, "w");
-	if (fp == NULL) {
-		fprintf(stderr, "%s: cannot open '%s'\n", progname, file);
-		exit(1);
-	}
-	fprintf(fp, "0x%llx\n", val);
-	if (fclose(fp) == EOF) {
-		fprintf(stderr, "%s: write error on '%s'\n", progname, file);
-		exit(1);
-	}
-}
-
-static void inject_uc(unsigned long long addr, void *vaddr, int notrigger)
-{
-	PRINT_INJECTING;
-
-	if (Sflag) {
-		vaddr = (void *)((long)vaddr & ~(pagesize - 1));
-		madvise(vaddr, pagesize, MADV_HWPOISON);
-		return;
-	}
-
-	wfile(EINJ_ETYPE, 0x10);
-	wfile(EINJ_ADDR, addr);
-	wfile(EINJ_MASK, ~0x0ul);
-	wfile(EINJ_FLAGS, 2);
-	wfile(EINJ_NOTRIGGER, notrigger);
-	wfile(EINJ_DOIT, 1);
-}
 
 static void inject_double_uc(unsigned long long addr, void *vaddr, int notrigger)
 {
@@ -315,27 +228,7 @@ static void inject_smmu_tbu_fatal(unsigned long long addr, void *vaddr, int notr
 }
 #endif
 
-static int is_privileged(void)
-{
-	if (getuid() != 0) {
-		fprintf(stderr, "%s: must be root to run error injection tests\n", progname);
-		return 0;
-	}
-	return 1;
-}
 
-static int is_einj_support(void)
-{
-	if (access("/sys/firmware/acpi/tables/EINJ", R_OK) == -1) {
-		fprintf(stderr, "%s: Error injection not supported, check your BIOS settings\n", progname);
-		return 0;
-	}
-	if (access(EINJ_NOTRIGGER, R_OK|W_OK) == -1) {
-		fprintf(stderr, "%s: Is the einj.ko module loaded?\n", progname);
-		return 0;
-	}
-	return 1;
-}
 
 #ifdef __x86_64__
 static int is_advanced_ras(char *model, int modelnum)
@@ -906,27 +799,27 @@ struct test {
 } tests[] = {
 	{
 		"single", "Single read in pipeline to target address, generates SRAR machine check",
-		data_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+		data_alloc, inject_mem_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"double", "Double read in pipeline to target address, generates SRAR machine check",
-		data_alloc, inject_uc, 1, trigger_double, F_MCE|F_CMCI|F_SIGBUS,
+		data_alloc, inject_mem_uc, 1, trigger_double, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"split", "Unaligned read crosses cacheline from good to bad. Probably fatal",
-		data_alloc, inject_uc, 1, trigger_split, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
+		data_alloc, inject_mem_uc, 1, trigger_split, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
 	},
 	{
 		"THP", "Try to inject in transparent huge page, generates SRAR machine check",
-		thp_data_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+		thp_data_alloc, inject_mem_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"hugetlb", "Try to inject in hugetlb page, generates SRAR machine check",
-		hugetlb_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+		hugetlb_alloc, inject_mem_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"store", "Write to target address. Should generate a UCNA/CMCI",
-		data_alloc, inject_uc, 1, trigger_write, F_CMCI,
+		data_alloc, inject_mem_uc, 1, trigger_write, F_CMCI,
 	},
 #ifdef __aarch64__
 	{
@@ -971,44 +864,44 @@ struct test {
 	},
 	{
 		"strbyte", "Write to target address. Should generate a UCNA/CMCI",
-		data_alloc, inject_uc, 1, trigger_write_byte, F_CMCI,
+		data_alloc, inject_mem_uc, 1, trigger_write_byte, F_CMCI,
 	},
 	{
 		"strword", "Write to target address. Should generate a UCNA/CMCI",
-		data_alloc, inject_uc, 1, trigger_write_word, F_CMCI,
+		data_alloc, inject_mem_uc, 1, trigger_write_word, F_CMCI,
 	},
 	{
 		"strdword", "Write to target address. Should generate a UCNA/CMCI",
-		data_alloc, inject_uc, 1, trigger_write_dword, F_CMCI,
+		data_alloc, inject_mem_uc, 1, trigger_write_dword, F_CMCI,
 	},
 	{
 		"strqword", "Write to target address. Should generate a UCNA/CMCI",
-		data_alloc, inject_uc, 1, trigger_write_qword, F_CMCI,
+		data_alloc, inject_mem_uc, 1, trigger_write_qword, F_CMCI,
 	},
 #endif
 	{
 		"prefetch", "Prefetch data into L1 cache. Should generate CMCI",
-		data_alloc, inject_uc, 1, trigger_prefetch, F_CMCI,
+		data_alloc, inject_mem_uc, 1, trigger_prefetch, F_CMCI,
 	},
 	{
 		"memcpy", "Streaming read from target address. Probably fatal",
-		data_alloc, inject_uc, 1, trigger_memcpy, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
+		data_alloc, inject_mem_uc, 1, trigger_memcpy, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
 	},
 	{
 		"instr", "Instruction fetch. Generates SRAR that OS should transparently fix",
-		instr_alloc, inject_uc, 1, trigger_instr, F_MCE|F_CMCI,
+		instr_alloc, inject_mem_uc, 1, trigger_instr, F_MCE|F_CMCI,
 	},
 	{
 		"patrol", "Patrol scrubber, generates SRAO machine check",
-		data_alloc, inject_uc, 0, trigger_patrol, F_EITHER|F_LONGWAIT,
+		data_alloc, inject_mem_uc, 0, trigger_patrol, F_EITHER|F_LONGWAIT,
 	},
 	{
 		"thread", "Single read by two threads to target address at the same time, generates SRAR machine check",
-		data_alloc, inject_uc, 1, trigger_thread, F_MCE|F_CMCI|F_SIGBUS,
+		data_alloc, inject_mem_uc, 1, trigger_thread, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"share", "Share memory is read by two tasks to target address, generates SRAR machine check",
-		map_file_alloc, inject_uc, 1, trigger_share, F_MCE|F_CMCI|F_SIGBUS,
+		map_file_alloc, inject_mem_uc, 1, trigger_share, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"overflow", "Read to two target addresses at the same time, Probably fatal",
@@ -1020,23 +913,23 @@ struct test {
 	},
 	{
 		"copyin", "Kernel copies data from user. Probably fatal",
-		data_alloc, inject_uc, 1, trigger_copyin, F_MCE|F_CMCI|F_FATAL,
+		data_alloc, inject_mem_uc, 1, trigger_copyin, F_MCE|F_CMCI|F_FATAL,
 	},
 	{
 		"copyout", "Kernel copies data to user. Probably fatal",
-		map_file_alloc, inject_uc, 1, trigger_copyout, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
+		map_file_alloc, inject_mem_uc, 1, trigger_copyout, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
 	},
 	{
 		"copy-on-write", "Kernel copies user page. Probably fatal",
-		data_alloc_private, inject_uc, 1, trigger_copy_on_write, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
+		data_alloc_private, inject_mem_uc, 1, trigger_copy_on_write, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
 	},
 	{
 		"futex", "Kernel access to futex(2). Probably fatal",
-		data_alloc, inject_uc, 1, trigger_futex, F_MCE|F_CMCI|F_FATAL,
+		data_alloc, inject_mem_uc, 1, trigger_futex, F_MCE|F_CMCI|F_FATAL,
 	},
 	{
 		"mlock", "mlock target page then inject/read to generates SRAR machine check",
-		mlock_data_alloc, inject_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
+		mlock_data_alloc, inject_mem_uc, 1, trigger_single, F_MCE|F_CMCI|F_SIGBUS,
 	},
 	{
 		"core_ce", "Core corrected error",

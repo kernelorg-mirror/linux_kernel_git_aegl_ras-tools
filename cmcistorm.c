@@ -13,44 +13,16 @@
  * Allocate memory - use EINJ to inject a bunch of soft errors,
  * then consume them all as fast a possible.
  */
-#include <stdio.h>
-#include <unistd.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <string.h>
-#include <ctype.h>
 
-#define EINJ_ETYPE "/sys/kernel/debug/apei/einj/error_type"
-#define EINJ_ADDR "/sys/kernel/debug/apei/einj/param1"
-#define EINJ_MASK "/sys/kernel/debug/apei/einj/param2"
-#define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
-#define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
+#include "einj.h"
 
 extern unsigned long long vtop(unsigned long long addr, pid_t pid);
 volatile int trigger;
+char *progname;
+long pagesize;
+int Sflag;
 
 #define	BUFSZ	(64 * 1024)
-
-static void wfile(char *file, unsigned long val)
-{
-	FILE *fp;
-	static int total_errors;
-
-tryagain:
-	fp = fopen(file, "w");
-	if (fp == NULL) {
-		perror(file);
-		exit(1);
-	}
-	fprintf(fp, "0x%lx\n", val);
-	if (fclose(fp) == EOF) {
-		perror(file);
-		if (++total_errors == 10)
-			exit(1);
-		sleep(3);
-		goto tryagain;
-	}
-}
 
 static void inject(int nerrors, double interval)
 {
@@ -94,6 +66,8 @@ int main(int argc, char **argv)
 {
 	int nerrors = (argc > 1) ? atoi(argv[1]) : 20;
 	double interval = (argc > 2) ? atof(argv[2]) : 1.0;
+
+	progname = argv[0];
 
 	wfile(EINJ_ETYPE, 0x8);
 	wfile(EINJ_MASK, ~0x0ul);

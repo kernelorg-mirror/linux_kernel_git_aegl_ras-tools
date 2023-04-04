@@ -13,23 +13,23 @@ mca-recover: mca-recover.o proc_pagemap.o
 vtop: vtop.c
 	cc -o vtop $(CFLAGS) vtop.c
 
-cmcistorm: cmcistorm.o proc_pagemap.o
-	cc -o cmcistorm $(CFLAGS) cmcistorm.o proc_pagemap.o
+cmcistorm: cmcistorm.o proc_pagemap.o einj.o
+	cc -o cmcistorm $(CFLAGS) cmcistorm.o proc_pagemap.o einj.o
 
-rep_ce_page: rep_ce_page.o proc_pagemap.o
-	cc -o rep_ce_page $(CFLAGS) rep_ce_page.o proc_pagemap.o
+rep_ce_page: rep_ce_page.o proc_pagemap.o einj.o
+	cc -o rep_ce_page $(CFLAGS) rep_ce_page.o proc_pagemap.o einj.o
 
-hornet: hornet.c
-	cc -o hornet $(CFLAGS) hornet.c
+hornet: hornet.o einj.o
+	cc -o hornet $(CFLAGS) hornet.o einj.o
 
-einj_mem_uc: einj_mem_uc.o proc_cpuinfo.o proc_interrupt.o proc_pagemap.o do_memcpy.o
-	cc -o einj_mem_uc einj_mem_uc.o proc_cpuinfo.o proc_interrupt.o proc_pagemap.o do_memcpy.o -pthread
+einj_mem_uc: einj_mem_uc.o proc_cpuinfo.o proc_interrupt.o proc_pagemap.o do_memcpy.o einj.o
+	cc -o einj_mem_uc einj_mem_uc.o proc_cpuinfo.o proc_interrupt.o proc_pagemap.o do_memcpy.o einj.o -pthread
 
 lmce: proc_pagemap.o lmce.o
 	cc -o lmce proc_pagemap.o lmce.o -pthread
 
-memattr: memattr.c
-	cc -o memattr $(CFLAGS) memattr.c
+memattr: memattr.o einj.o
+	cc -o memattr $(CFLAGS) memattr.o einj.o
 
 victim: victim.c
 	cc -o victim $(CFLAGS) victim.c

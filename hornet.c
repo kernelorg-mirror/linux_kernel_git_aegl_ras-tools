@@ -15,12 +15,7 @@
  * memory address
  */
 
-#include <unistd.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <fcntl.h>
-#include <errno.h>
 #include <time.h>
 #include <sys/types.h>
 #include <sys/signal.h>
@@ -30,14 +25,16 @@
 #include <linux/ptrace.h>
 #include <sys/uio.h>
 #include <elf.h>
-
-static char *progname;
+#include "einj.h"
 
 long	addr;
 double	delay;
 int	pid;
 int	tflag, dflag, bflag, sflag, mflag, pflag, vflag;
 int 	trace;
+char	*progname;
+long	pagesize;
+int	Sflag;
 
 static void usage(void)
 {
@@ -47,12 +44,6 @@ static void usage(void)
 	fprintf(stderr, "  hornetopts = [-D delay][-v][ -a ADDRESS][-t|-d|-b|-s|-m]\n");
 	exit(1);
 }
-
-#define EINJ_ETYPE "/sys/kernel/debug/apei/einj/error_type"
-#define EINJ_ADDR "/sys/kernel/debug/apei/einj/param1"
-#define EINJ_MASK "/sys/kernel/debug/apei/einj/param2"
-#define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
-#define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
 
 #define check_ptrace(req, pid, addr, data) 				\
 	do {								\
@@ -95,22 +86,6 @@ static void usage(void)
 		check_ptrace(PTRACE_SETREGSET, tracee, NT_PRSTATUS, &__v);	\
 	})
 #endif
-
-static void wfile(char *file, unsigned long val)
-{
-	FILE *fp;
-
-	fp = fopen(file, "w");
-	if (fp == NULL) {
-		perror(file);
-		exit(1);
-	}
-	fprintf(fp, "0x%lx\n", val);
-	if (fclose(fp) == EOF) {
-		perror(file);
-		exit(1);
-	}
-}
 
 static int startproc(char **args)
 {

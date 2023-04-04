@@ -13,38 +13,16 @@
  * Allocate memory - loop using EINJ to inject a soft error,
  * consuming after each until the page is taken offline.
  */
-#include <stdio.h>
-#include <unistd.h>
-#include <stdlib.h>
-#include <unistd.h>
-
 #include <sys/mman.h>
+#include "einj.h"
 
-#define EINJ_ETYPE "/sys/kernel/debug/apei/einj/error_type"
-#define EINJ_ADDR "/sys/kernel/debug/apei/einj/param1"
-#define EINJ_MASK "/sys/kernel/debug/apei/einj/param2"
-#define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
-#define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
+char *progname;
+long pagesize;
+int Sflag;
 
 volatile int trigger;
 
 extern unsigned long long vtop(unsigned long long addr, pid_t pid);
-
-static void wfile(char *file, unsigned long val)
-{
-	FILE *fp;
-
-	fp = fopen(file, "w");
-	if (fp == NULL) {
-		perror(file);
-		exit(1);
-	}
-	fprintf(fp, "0x%lx\n", val);
-	if (fclose(fp) == EOF) {
-		perror(file);
-		exit(1);
-	}
-}
 
 #define MAX_TRIES 30
 
@@ -55,6 +33,8 @@ int main(int argc, char **argv)
 	int tries = MAX_TRIES;
 	int i;
 	pid_t pid;
+
+	progname = argv[0];
 
 	if (argc == 2)
 		tries = atoi(argv[1]);

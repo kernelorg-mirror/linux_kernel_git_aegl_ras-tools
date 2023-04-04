@@ -7,11 +7,8 @@
  * Free Software Foundation.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
+
 #include <fcntl.h>
-#include <string.h>
 #include <time.h>
 #include <sys/mman.h>
 #include <sys/time.h>
@@ -20,9 +17,13 @@
 #define _GNU_SOURCE 1
 #define __USE_GNU 1
 #include <sched.h>
-#include <errno.h>
 #include <sys/syscall.h>
 #include <linux/futex.h>
+#include "einj.h"
+
+char *progname;
+long pagesize;
+int Sflag;
 
 typedef struct
 {
@@ -39,54 +40,6 @@ extern unsigned long long vtop(unsigned long long addr, pid_t pid);
 #define DEV_NAME "/dev/pgprot_drv"
 #define PAGE_SHIFT 12
 static mpgprot_drv_ctx *ctx = NULL;
-static char *progname;
-
-#define EINJ_ETYPE "/sys/kernel/debug/apei/einj/error_type"
-#define EINJ_ETYPE_AVAILABLE "/sys/kernel/debug/apei/einj/available_error_type"
-#define EINJ_ADDR "/sys/kernel/debug/apei/einj/param1"
-#define EINJ_MASK "/sys/kernel/debug/apei/einj/param2"
-#define EINJ_APIC "/sys/kernel/debug/apei/einj/param3"
-#define EINJ_FLAGS "/sys/kernel/debug/apei/einj/flags"
-#define EINJ_NOTRIGGER "/sys/kernel/debug/apei/einj/notrigger"
-#define EINJ_DOIT "/sys/kernel/debug/apei/einj/error_inject"
-#define EINJ_VENDOR "/sys/kernel/debug/apei/einj/vendor"
-
-static int is_privileged(void)
-{
-	if (getuid() != 0) {
-		fprintf(stderr, "%s: must be root to run error injection tests\n", progname);
-		return 0;
-	}
-	return 1;
-}
-
-static void wfile(char *file, unsigned long long val)
-{
-	FILE *fp;
-
-	fp = fopen(file, "w");
-	if (fp == NULL)
-	{
-		fprintf(stderr, "%s: cannot open '%s'\n", progname, file);
-		exit(1);
-	}
-	fprintf(fp, "0x%llx\n", val);
-	if (fclose(fp) == EOF)
-	{
-		fprintf(stderr, "%s: write error on '%s'\n", progname, file);
-		exit(1);
-	}
-}
-
-static void inject_uc(unsigned long long addr, void *vaddr, int notrigger)
-{
-	wfile(EINJ_ETYPE, 0x20);
-	wfile(EINJ_ADDR, addr);
-	wfile(EINJ_MASK, ~0x0ul);
-	wfile(EINJ_FLAGS, 2);
-	wfile(EINJ_NOTRIGGER, notrigger);
-	wfile(EINJ_DOIT, 1);
-}
 
 int trigger_write(char *addr)
 {
@@ -191,7 +144,7 @@ int main(int argc, char *argv[])
 		/* pick from kernel */
 		long long int paddr = ctx->paddr;
 		printf("vaddr = %p paddr = %llx\n", vaddr, paddr);
-		inject_uc(paddr, vaddr, 1);
+		inject_mem_uc(paddr, vaddr, 1);
 		sleep(3);
 		trigger_write(vaddr);
 	}
