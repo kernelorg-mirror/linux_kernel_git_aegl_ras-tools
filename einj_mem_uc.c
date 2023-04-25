@@ -244,6 +244,11 @@ static int is_advanced_ras(char *model, int modelnum)
 		return 1;
 	if (strstr(model, "Gold"))
 		return 1;
+
+	/* AMD EPYC, e.g. Milan, Genoa */
+	if (strstr(model, "EPYC"))
+		return 1;
+
 	return 0;
 }
 
