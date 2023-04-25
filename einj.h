@@ -39,6 +39,11 @@ extern char *progname;
 extern int Sflag;
 extern long pagesize;
 
+struct error_type {
+	int type;
+	char *type_name;
+};
+
 int check_errortype_available(char *file, unsigned long long val);
 
 void wfile(char *file, unsigned long long val);
@@ -48,5 +53,7 @@ int is_einj_support(void);
 int is_privileged(void);
 
 void inject_mem_uc(unsigned long long addr, void *vaddr, int notrigger);
+
+char *lookup_type_name(unsigned long long type);
 
 #endif /* EINJ_H */

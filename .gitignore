@@ -1,6 +1,7 @@
 *.o
 cmcistorm
 einj_mem_uc
+einj_pcie_err
 hornet
 lmce
 mca-recover

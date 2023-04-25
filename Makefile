@@ -2,10 +2,10 @@
 
 CFLAGS	= -O
 
-all: mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim
+all: mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim einj_pcie_err
 
 clean:
-	rm -f *.o mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim
+	rm -f *.o mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim einj_pcie_err
 
 mca-recover: mca-recover.o proc_pagemap.o
 	cc -o mca-recover $(CFLAGS) mca-recover.o proc_pagemap.o
@@ -33,3 +33,6 @@ memattr: memattr.o einj.o
 
 victim: victim.c
 	cc -o victim $(CFLAGS) victim.c
+
+einj_pcie_err: einj_pcie_err.o einj.o
+	cc -o einj_pcie_err einj_pcie_err.o einj.o

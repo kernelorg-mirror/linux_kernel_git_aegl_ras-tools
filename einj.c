@@ -7,6 +7,22 @@
 
 #include "einj.h"
 
+struct error_type error_types[] = {
+	{ 0x00000001, "Processor Correctable",},
+	{ 0x00000002, "Processor Uncorrectable non-fatal",},
+	{ 0x00000004, "Processor Uncorrectable fatal",},
+	{ 0x00000008, "Memory Correctable",},
+	{ 0x00000010, "Memory Uncorrectable non-fatal",},
+	{ 0x00000020, "Memory Uncorrectable fatal",},
+	{ 0x00000040, "PCI Express Correctable",},
+	{ 0x00000080, "PCI Express Uncorrectable non-fatal",},
+	{ 0x00000100, "PCI Express Uncorrectable fatal",},
+	{ 0x00000200, "Platform Correctabl",},
+	{ 0x00000400, "Platform Uncorrectable non-fatal",},
+	{ 0x00000800, "Platform Uncorrectable fatal",},
+	{ -1, NULL }
+};
+
 int check_errortype_available(char *file, unsigned long long val)
 {
 	FILE *fp;
@@ -97,4 +113,15 @@ void inject_mem_uc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_FLAGS, 2);
 	wfile(EINJ_NOTRIGGER, notrigger);
 	wfile(EINJ_DOIT, 1);
+}
+
+char *lookup_type_name(unsigned long long type)
+{
+	struct error_type *t;
+
+	for (t = error_types; t->type_name; t++)
+		if (t->type == type)
+			return t->type_name;
+	fprintf(stderr, "%s: unknown type '%x'\n", progname, type);
+	exit(1);
 }
