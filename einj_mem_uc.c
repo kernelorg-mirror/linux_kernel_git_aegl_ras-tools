@@ -976,6 +976,19 @@ void kick_by_file(struct test *t, char *addr) {
 	t->trigger(addr);
 }
 
+static int cmci_is_disabled(void)
+{
+	FILE *fp = popen("grep -c mce=no_cmci /proc/cmdline", "r");
+	int disabled = 0;
+
+	if (fp) {
+		fscanf(fp, "%d", &disabled);
+		pclose(fp);
+	}
+
+	return disabled;
+}
+
 int main(int argc, char **argv)
 {
 	int c, i;
@@ -1039,6 +1052,9 @@ int main(int argc, char **argv)
 		t = lookup_test(argv[optind]);
 	else
 		t = tests;
+
+	if (cmci_is_disabled())
+		t->flags &= ~F_CMCI;
 
 	if ((t->flags & F_FATAL) && !force_flag) {
 		fprintf(stderr, "%s: selected test may be fatal. Use '-f' flag if you really want to do this\n", progname);
