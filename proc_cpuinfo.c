@@ -48,6 +48,10 @@ void proc_cpuinfo(int *nsockets, int *ncpus, char *model, int *modelnum, int **a
 			(*ncpus)++;
 			p = strchr(&line[10], ':');
 			s = strtol(p+1, NULL, 10);
+			if (s > 63) {
+				fprintf(stderr, "Found socket %d > max supported\n", s);
+				exit(1);
+			}
 			sockmask |= 1 << s;
 		} else if (strncmp(line, "processor", 9) == 0) {
 			p = strchr(&line[8], ':');
