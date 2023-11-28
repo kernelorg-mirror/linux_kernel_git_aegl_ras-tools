@@ -52,7 +52,7 @@ void proc_cpuinfo(int *nsockets, int *ncpus, char *model, int *modelnum, int **a
 				fprintf(stderr, "Found socket %d > max supported\n", s);
 				exit(1);
 			}
-			sockmask |= 1 << s;
+			sockmask |= 1L << s;
 		} else if (strncmp(line, "processor", 9) == 0) {
 			p = strchr(&line[8], ':');
 			lcpu = strtol(p+1, NULL, 10);
