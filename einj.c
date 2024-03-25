@@ -97,6 +97,45 @@ int is_privileged(void)
 	return 1;
 }
 
+#if defined(__aarch64__)
+#define DEFAULT_CACHE_LINE_SIZE 64
+static size_t get_cache_line_size(void)
+{
+	static size_t cachelinesize;
+	FILE *file = NULL;
+
+	if (cachelinesize)
+		return cachelinesize;
+
+	file = fopen("/sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size", "r");
+	if (file && fscanf(file, "%zu", &cachelinesize) == 1)
+		fclose(file);
+	else
+		cachelinesize = DEFAULT_CACHE_LINE_SIZE;
+
+	return cachelinesize;
+}
+
+static void clear_cache(void *ptr, size_t size)
+{
+	uintptr_t start = (uintptr_t)ptr;
+	uintptr_t end = start + size;
+
+	if (!ptr || size == 0)
+		return;
+
+	start &= ~(get_cache_line_size() - 1);
+	while (start < end) {
+		asm volatile("dc civac, %0" : : "r"(start) : "memory");
+		start += CACHE_LINE_SIZE;
+	}
+	asm volatile("dsb sy" : : : "memory");
+	sleep(1);
+}
+#elif defined(__x86_64__)
+static inline void clear_cache(void *ptr, size_t size) { }
+#endif
+
 void inject_mem_uc(unsigned long long addr, void *vaddr, int notrigger)
 {
 	PRINT_INJECTING;
@@ -113,6 +152,8 @@ void inject_mem_uc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_FLAGS, 2);
 	wfile(EINJ_NOTRIGGER, notrigger);
 	wfile(EINJ_DOIT, 1);
+
+	clear_cache(vaddr, pagesize);
 }
 
 char *lookup_type_name(unsigned long long type)
