@@ -120,14 +120,16 @@ static void clear_cache(void *ptr, size_t size)
 {
 	uintptr_t start = (uintptr_t)ptr;
 	uintptr_t end = start + size;
+	size_t cachelinesize;
 
 	if (!ptr || size == 0)
 		return;
 
-	start &= ~(get_cache_line_size() - 1);
+	cachelinesize = get_cache_line_size();
+	start &= ~(cachelinesize - 1);
 	while (start < end) {
 		asm volatile("dc civac, %0" : : "r"(start) : "memory");
-		start += CACHE_LINE_SIZE;
+		start += cachelinesize;
 	}
 	asm volatile("dsb sy" : : : "memory");
 	sleep(1);
