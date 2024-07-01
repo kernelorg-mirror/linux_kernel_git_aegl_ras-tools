@@ -79,6 +79,10 @@ struct sigaction recover_act = {
 
 int consume_poison(void)
 {
+#ifdef __x86_64__
+	asm volatile("clflush %0" : "+m" (*buf));
+#endif
+
 	return *(volatile char *)buf;
 }
 
