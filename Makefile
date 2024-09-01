@@ -2,10 +2,11 @@
 
 CFLAGS	= -O
 
-all: mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim einj_pcie_err
+all: mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim einj_pcie_err \
+	tlp_hdr_decoder
 
 clean:
-	rm -f *.o mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim einj_pcie_err
+	rm -f *.o mca-recover vtop cmcistorm hornet einj_mem_uc lmce rep_ce_page memattr victim einj_pcie_err tlp_hdr_decoder
 
 mca-recover: mca-recover.o proc_pagemap.o
 	cc -o mca-recover $(CFLAGS) mca-recover.o proc_pagemap.o
