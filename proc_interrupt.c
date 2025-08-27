@@ -37,13 +37,14 @@ static long sumint(char *s)
 void proc_interrupts(long *nmce, long *ncmci)
 {
 	FILE *fp = fopen("/proc/interrupts", "r");
-	char	*p, line[4096];
+	char *p, *line = NULL;
+	size_t n = 0;
 
 	*ncmci = *nmce = -1;
 	if (fp == NULL)
 		return;
 
-	while (fgets(line, sizeof(line), fp) != NULL) {
+	while (getline(&line, &n, fp) != -1) {
 		for (p = line; isspace(*p); p++)
 			;
 		if (strncmp(p, "MCE:", 4) == 0)
@@ -52,5 +53,6 @@ void proc_interrupts(long *nmce, long *ncmci)
 			*ncmci = sumint(p+4);
 	}
 
+	free(line);
 	fclose(fp);
 }
