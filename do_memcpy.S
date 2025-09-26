@@ -28,5 +28,20 @@ do_memcpy:
 	b.ge	do_memcpy
 .Lexit:
 	ret
+
+#elif __riscv
+
+	.globl do_memcpy
+do_memcpy:
+	beqz	a2, .Lexit
+.Lloop:
+	lb	t0, 0(a1)
+	sb	t0, 0(a0)
+	addi	a1, a1, 1
+	addi	a0, a0, 1
+	addi	a2, a2, -1
+	bnez	a2, .Lloop
+.Lexit:
+	ret
 #endif
 

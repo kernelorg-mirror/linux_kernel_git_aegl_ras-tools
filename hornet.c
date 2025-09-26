@@ -63,6 +63,9 @@ static void usage(void)
 #elif defined(__aarch64__)
 # define ARCH_REGS		struct user_pt_regs
 # define ARCH_PC(_regs)		(_regs).pc
+#elif defined(__riscv)
+# define ARCH_REGS		struct user_regs_struct
+# define ARCH_PC(_regs)		(_regs).pc
 # endif
 
 /*

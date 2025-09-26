@@ -134,7 +134,7 @@ static void clear_cache(void *ptr, size_t size)
 	asm volatile("dsb sy" : : : "memory");
 	sleep(1);
 }
-#elif defined(__x86_64__)
+#else
 static inline void clear_cache(void *ptr, size_t size) { }
 #endif
 

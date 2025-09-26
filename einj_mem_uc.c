@@ -119,7 +119,7 @@ static void inject_core_fatal(unsigned long long addr, void *vaddr, int notrigge
 	wfile(EINJ_DOIT, 1);
 }
 
-#ifdef __x86_64__
+#if defined(__x86_64__) || defined(__riscv)
 static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 {
 	unsigned cpu;
@@ -134,7 +134,7 @@ static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 	wfile(EINJ_NOTRIGGER, notrigger);
 	wfile(EINJ_DOIT, 1);
 }
-#elif __aarch64__
+#elif defined(__aarch64__)
 static void inject_llc(unsigned long long addr, void *vaddr, int notrigger)
 {
 	PRINT_INJECTING;
@@ -251,7 +251,7 @@ static void check_configuration(void)
 	}
 	lcpus_persocket = ncpus / nsockets;
 }
-#elif __aarch64__
+#else
 
 static void check_configuration(void)
 {
@@ -485,6 +485,52 @@ int trigger_write_qword(char *addr)
 
 	PRINT_TRIGGERING;
 	__put_mem_asm("str", "%x", __pu_val, target);
+	return 0;
+}
+#elif __riscv
+#define __put_mem_asm_riscv(instr, val, addr) \
+	asm volatile(instr " %0, 0(%1)" \
+			 : \
+			 : "r" (val), "r" (addr) \
+			 : "memory")
+
+int trigger_write_byte(char *addr)
+{
+	int8_t __pu_val = 0x1E;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm_riscv("sb", __pu_val, target);
+	return 0;
+}
+
+int trigger_write_word(char *addr)
+{
+	int16_t __pu_val = 0x1EFF;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm_riscv("sh", __pu_val, target);
+	return 0;
+}
+
+int trigger_write_dword(char *addr)
+{
+	int32_t __pu_val = 0x1FFFEEEE;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm_riscv("sw", __pu_val, target);
+	return 0;
+}
+
+int trigger_write_qword(char *addr)
+{
+	int64_t __pu_val = 0x1EEEFFFFFEEEE;
+	char *target = addr + trigger_offset;
+
+	PRINT_TRIGGERING;
+	__put_mem_asm_riscv("sd", __pu_val, target);
 	return 0;
 }
 #endif
@@ -834,10 +880,16 @@ struct test {
 		data_alloc, inject_mem_uc, 1, trigger_write_qword, F_CMCI,
 	},
 #endif
+#ifndef __riscv
+	{
+		"llc", "Cache write-back, generates SRAO machine check",
+		data_alloc, inject_llc, 1, trigger_llc, F_MCE,
+	},
 	{
 		"prefetch", "Prefetch data into L1 cache. Should generate CMCI",
 		data_alloc, inject_mem_uc, 1, trigger_prefetch, F_CMCI,
 	},
+#endif
 	{
 		"memcpy", "Streaming read from target address. Probably fatal",
 		data_alloc, inject_mem_uc, 1, trigger_memcpy, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
@@ -861,10 +913,6 @@ struct test {
 	{
 		"overflow", "Read to two target addresses at the same time, Probably fatal",
 		data_alloc, inject_double_uc, 1, trigger_overflow, F_MCE|F_CMCI|F_SIGBUS|F_FATAL,
-	},
-	{
-		"llc", "Cache write-back, generates SRAO machine check",
-		data_alloc, inject_llc, 1, trigger_llc, F_MCE,
 	},
 	{
 		"copyin", "Kernel copies data from user. Probably fatal",
