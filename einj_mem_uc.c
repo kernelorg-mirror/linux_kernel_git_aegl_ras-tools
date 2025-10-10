@@ -985,7 +985,7 @@ static jmp_buf env;
 
 static void recover(int sig, siginfo_t *si, void *v)
 {
-	printf("signal %d code %d addr %p\n", sig, si->si_code, si->si_addr);
+	printf("signal %d code %d addr %p lsb %d\n", sig, si->si_code, si->si_addr, si->si_addr_lsb);
 	siglongjmp(env, 1);
 }
 
